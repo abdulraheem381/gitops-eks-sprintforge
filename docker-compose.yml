@@ -1,0 +1,75 @@
+
+
+services:
+
+  frontend:
+    build: ./frontend
+    container_name: sprintforge-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend-api
+    restart: unless-stopped
+
+  backend-api:
+    build: ./backend-api
+    container_name: sprintforge-backend-api
+    ports:
+      - "3000:3000"
+    env_file: ./backend-api/.env.example
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: ./worker
+    container_name: sprintforge-worker
+    env_file: ./worker/.env.example
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis-cache:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis-cache:
+    image: redis:7.2-alpine
+    container_name: sprintforge-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./redis-config/redis.conf:/usr/local/etc/redis/redis.conf
+      - redis_data:/data
+    command: redis-server /usr/local/etc/redis/redis.conf
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:14-alpine
+    container_name: sprintforge-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: sprintforge
+      POSTGRES_USER: sprintforge
+      POSTGRES_PASSWORD: sprintforge
+    volumes:
+      - ./postgres-init:/docker-entrypoint-initdb.d
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sprintforge"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  postgres_data:
